@@ -46,6 +46,39 @@ def test_nin_on_a_json_field_keeps_one_placeholder_per_candidate():
     assert sql.endswith('WHERE ("ll_users"."tags" NOT IN ($1) AND "ll_users"."tags" IS NOT NULL)'), sql
     assert params == [["a", "b"]]
 
+class ImplicitJsonUser(PostgreSQLModel):
+    __table__ = "ij_users"
+    id: int = Field(primary_key=True)
+    tags: list = Field(nullable=True)
+    meta: dict = Field(nullable=True)
+
+
+def test_inq_on_an_implicit_json_field_keeps_one_placeholder_per_candidate():
+    candidates = [["a", "b"], ["c"]]
+    sql, params = QueryBuilder(
+        ImplicitJsonUser.__table__, ImplicitJsonUser._fields
+    ).build_select(FilterOptions(where={"tags": {"inq": candidates}}))
+    assert sql.endswith('WHERE "ij_users"."tags" IN ($1, $2)'), sql
+    assert params == candidates
+
+    candidates = [{"a": 1}, {"b": 2}]
+    sql, params = QueryBuilder(
+        ImplicitJsonUser.__table__, ImplicitJsonUser._fields
+    ).build_select(FilterOptions(where={"meta": {"inq": candidates}}))
+    assert sql.endswith('WHERE "ij_users"."meta" IN ($1, $2)'), sql
+    assert params == candidates
+
+
+def test_nin_on_an_implicit_json_field_keeps_one_placeholder_per_candidate():
+    candidates = [["a", "b"], None]
+    sql, params = QueryBuilder(
+        ImplicitJsonUser.__table__, ImplicitJsonUser._fields
+    ).build_select(FilterOptions(where={"tags": {"nin": candidates}}))
+    assert sql.endswith(
+        'WHERE ("ij_users"."tags" NOT IN ($1) AND "ij_users"."tags" IS NOT NULL)'
+    ), sql
+    assert params == [["a", "b"]]
+
 
 @pytest.fixture
 async def users(connector):
