@@ -2,7 +2,7 @@
 
 import pytest
 
-from postgres_connector import Field, PostgreSQLModel
+from postgres_connector import Field, JSONField, PostgreSQLModel
 from postgres_connector.query_builder import QueryBuilder
 from postgres_connector.types import FilterOptions
 
@@ -12,6 +12,7 @@ class LongListUser(PostgreSQLModel):
     id: int = Field(primary_key=True)
     name: str = Field()
     age: int = Field(nullable=True)
+    tags: list = JSONField(nullable=True)
 
 
 def _builder():
@@ -30,6 +31,20 @@ def test_nin_binds_one_array_parameter():
     sql, params = _builder().build_select(FilterOptions(where={"id": {"nin": ids}}))
     assert sql.endswith('WHERE NOT ("ll_users"."id" = ANY($1))'), sql
     assert params == [ids]
+
+
+def test_inq_on_a_json_field_keeps_one_placeholder_per_candidate():
+    candidates = [["a", "b"], ["c"]]
+    sql, params = _builder().build_select(FilterOptions(where={"tags": {"inq": candidates}}))
+    assert sql.endswith('WHERE "ll_users"."tags" IN ($1, $2)'), sql
+    assert params == candidates
+
+
+def test_nin_on_a_json_field_keeps_one_placeholder_per_candidate():
+    candidates = [["a", "b"], None]
+    sql, params = _builder().build_select(FilterOptions(where={"tags": {"nin": candidates}}))
+    assert sql.endswith('WHERE ("ll_users"."tags" NOT IN ($1) AND "ll_users"."tags" IS NOT NULL)'), sql
+    assert params == [["a", "b"]]
 
 
 @pytest.fixture

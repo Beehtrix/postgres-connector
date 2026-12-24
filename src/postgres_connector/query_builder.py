@@ -435,6 +435,17 @@ class QueryBuilder:
                 if has_null:
                     return f"{column} IS NULL" if op == "inq" else f"{column} IS NOT NULL"
                 return "1=0" if op == "inq" else "1=1"
+            if self.fields[field].is_json:
+                # A JSON/JSONB candidate may itself be a list. As one array
+                # parameter asyncpg would read it as another array dimension
+                # and compare against its elements, so each candidate keeps
+                # its own placeholder.
+                clause = f"{column} {sql_op} ({self._placeholders(values)})"
+                if not has_null:
+                    return clause
+                if op == "inq":
+                    return f"({clause} OR {column} IS NULL)"
+                return f"({clause} AND {column} IS NOT NULL)"
             # Bind the whole list as one array parameter, like the relation
             # loader does: one placeholder regardless of list length, so
             # asyncpg's 32,767-argument limit never applies and the prepared
