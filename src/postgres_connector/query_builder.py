@@ -435,11 +435,18 @@ class QueryBuilder:
                 if has_null:
                     return f"{column} IS NULL" if op == "inq" else f"{column} IS NOT NULL"
                 return "1=0" if op == "inq" else "1=1"
-            clause = f"{column} {sql_op} ({self._placeholders(values)})"
+            # Bind the whole list as one array parameter, like the relation
+            # loader does: one placeholder regardless of list length, so
+            # asyncpg's 32,767-argument limit never applies and the prepared
+            # statement is reused for every list size.
+            if op == "inq":
+                clause = f"{column} = ANY({self._p(values)})"
+                if not has_null:
+                    return clause
+                return f"({clause} OR {column} IS NULL)"
+            clause = f"NOT ({column} = ANY({self._p(values)}))"
             if not has_null:
                 return clause
-            if op == "inq":
-                return f"({clause} OR {column} IS NULL)"
             return f"({clause} AND {column} IS NOT NULL)"
 
         elif op == "between":
